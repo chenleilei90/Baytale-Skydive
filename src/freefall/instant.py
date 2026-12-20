@@ -1,4 +1,4 @@
-"""Instant commands: a small English grammar matched before any model call.
+"""Instant commands: a small multilingual grammar matched before any model call.
 
     open <app or folder>       -> open "<name>"
     scroll up|down [N]         -> scroll X Y 0 DY   (N notches of 3 lines, default 3)
@@ -187,6 +187,76 @@ def _quoted(s: str) -> str | None:
     return None
 
 
+# 只把完整短句映射到已有语法，沿用浏览器限制、平台键位、滚动上限和重复时间窗。
+_ZH_PHRASES = {
+    "上一页": "page up",
+    "下一页": "page down",
+    "再翻一页": "another page",
+    "再来一次": "again",
+    "再来一点": "a little more",
+    "点击": "click",
+    "点击这里": "click",
+    "单击": "click",
+    "双击": "double click",
+    "右击": "right click",
+    "右键点击": "right click",
+    "上一个标签页": "previous tab",
+    "下一个标签页": "next tab",
+    "放大": "zoom in",
+    "缩小": "zoom out",
+    "撤销": "undo",
+    "查找": "find",
+    "页面查找": "find",
+    "打开查找栏": "find",
+    "后退": "go back",
+    "前进": "go forward",
+    "刷新": "reload",
+    "刷新页面": "reload",
+    "新建标签页": "new tab",
+    "打开新标签页": "new tab",
+}
+_ZH_QUOTES = {"“": "”", "‘": "’", "「": "」", "『": "』", '"': '"', "'": "'"}
+_ZH_KEYS = {"回车": "enter", "空格": "space", "退格": "backspace", "退出": "esc"}
+_ZH_DIGITS = str.maketrans("一二两三四五六七八九", "1223456789")
+_ZH_SCROLL = re.compile(
+    r"[向往]?([上下])(滚动?|翻)(?:\s*(半|[一二三]?十[一二三四五六七八九]?|[一二两三四五六七八九]|\d{1,3}))?\s*([页屏格次下]?)"
+)
+
+
+def _zh_type(literal: str) -> Intent | None:
+    # 仅接受一对完整引号。先取原文，避免把句内的标点或操作词当作命令。
+    if len(literal) < 3 or _ZH_QUOTES.get(literal[0]) != literal[-1]:
+        return None
+    body = literal[1:-1]
+    if len(body) > MAX_TYPE_CHARS or literal[-1] in body:
+        return None
+    # isprintable 会排除全角空格和组合表情的零宽连接符。
+    if any(not c.isprintable() and unicodedata.category(c) != "Zs" and c != "\u200d" for c in body):
+        return None
+    return Intent("type", text=body)
+
+
+def _zh_command(s: str) -> str | None:
+    if m := _ZH_SCROLL.fullmatch(s):
+        direction = "down" if m[1] == "下" else "up"
+        n = (m[3] or "").translate(_ZH_DIGITS)
+        if "十" in n:
+            tens, ones = n.split("十")
+            n = (tens or "1") + (ones or "0")
+        if m[4] in ("页", "屏"):
+            count = "half" if n == "半" else n or "1"
+            return f"scroll {direction} {count} pages"
+        if m[2] == "翻" or n == "半" or (m[4] and not n):
+            return None
+        return f"scroll {direction} {n}" if n else f"scroll {direction}"
+    if m := re.fullmatch(r"按下?\s*(.+)", s):
+        key = m[1].removesuffix("键").strip()
+        return "press " + _ZH_KEYS.get(key, key)
+    if m := re.fullmatch(r"打开\s*(记事本|计算器|画图|文件资源管理器|Notepad|Calculator|Chrome|Edge|Firefox)", s, re.I):
+        return "open " + m[1]
+    return _ZH_PHRASES.get(s)
+
+
 def match(
     text: str,
     *,
@@ -206,9 +276,18 @@ def match(
     """
     if not isinstance(text, str) or "\n" in text.strip() or len(text) > MAX_TYPE_CHARS + 16:
         return None
+    request = text.strip()
+    if request and "\u4e00" <= request[0] <= "\u9fff":
+        s = request.removeprefix("请").rstrip("。！.!").strip()
+        if s.startswith("输入"):
+            return _zh_type(re.sub(r"^输入\s*[:：]?", "", s).strip())
+        translated = _zh_command(s)
+        if translated is None:
+            return None
+        request = translated
     # Do this before stripping sentence punctuation: a final dot or ! may
     # belong to the address. Keep multi-part requests on the planner path.
-    request = _POLITE.sub("", text.strip())
+    request = _POLITE.sub("", request)
     if please := _PLEASE_SUFFIX.search(request):
         request = request[: please.start()].rstrip().removesuffix(",")
     if match_open := re.fullmatch(r"open\s+(.+)", request, re.I):

@@ -262,20 +262,24 @@ fn unterminated_quote(text: &str) -> bool {
 }
 
 fn clean(line: &str) -> String {
-    let s: String = line
-        .chars()
+    let r = res();
+    let s = r.prefix.sub(strip(line), 1, |_| String::new());
+    let s = strip(s.trim_end_matches('`')).to_string();
+    // click(10, 20) / click 10,20 -> click 10 20
+    let s = r.call.sub(&s, 0, |c| format!("{} {}", group(c, 1), group(c, 2)));
+    // 与 Python 一致，输入原文已有直引号时保留其中的弯引号。
+    if s.split_once(text::is_space)
+        .is_some_and(|(verb, rest)| verb.eq_ignore_ascii_case("type") && quoted(text::lstrip(rest)))
+    {
+        return s;
+    }
+    s.chars()
         .map(|c| match c {
             '“' | '”' | '„' => '"',
             '‘' | '’' => '\'',
             c => c,
         })
-        .collect();
-    let r = res();
-    let s = strip(&s).to_string();
-    let s = r.prefix.sub(&s, 1, |_| String::new());
-    let s = strip(s.trim_end_matches('`')).to_string();
-    // click(10, 20) / click 10,20 -> click 10 20
-    r.call.sub(&s, 0, |c| format!("{} {}", group(c, 1), group(c, 2)))
+        .collect()
 }
 
 /// A number token: `float()` then `round()`, within a 32-bit int, or None.

@@ -259,12 +259,15 @@ def _unterminated_quote(text: str) -> bool:
 
 
 def _clean(line: str) -> str:
-    s = line.translate(_SMART).strip()
+    s = line.strip()
     s = _PREFIX.sub("", s, count=1)
     s = s.rstrip("`").strip()
     # click(10, 20) / click 10,20 -> click 10 20
     s = re.sub(r"^([A-Za-z_]+)\((.*)\)\s*;?$", r"\1 \2", s)
-    return s
+    # 明确用直引号包围的输入原文保留内部弯引号，其余命令仍兼容弯引号分隔符。
+    if re.fullmatch(r"""type\s+(["']).*\1""", s, re.I | re.S):
+        return s
+    return s.translate(_SMART)
 
 
 def _nums(tokens: list[str], n: int) -> list[int] | None:
