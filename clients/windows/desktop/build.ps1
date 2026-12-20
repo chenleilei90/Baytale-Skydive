@@ -10,7 +10,7 @@ $libs += @('System.Xaml', 'System.Windows.Forms', 'System.Drawing', 'System.Web.
 if (!(Test-Path -LiteralPath $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir | Out-Null }
 $flags = @('/nologo','/langversion:5','/platform:x64','/warnaserror+','/optimize+','/codepage:65001')
 $files = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File
-$flags += "/resource:$PSScriptRoot\Panel.xaml,Panel.xaml"
+$flags += "/resource:$PSScriptRoot\Panel.xaml,Panel.xaml", "/win32icon:$PSScriptRoot\BaytaleSkydive.ico"
 if ($Tests) {
     $testExe = Join-Path $OutputDir 'DesktopTests.exe'
     & $compiler @flags @libs /target:exe /main:Skydive.Tests "/out:$testExe" $files.FullName

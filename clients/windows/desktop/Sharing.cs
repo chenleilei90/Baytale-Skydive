@@ -21,12 +21,18 @@ namespace Skydive
         }
 
         readonly SemaphoreSlim access = new SemaphoreSlim(1, 1);
-        readonly List<object> history = new List<object>();
+        sealed class Turn
+        {
+            public string input { get; set; }
+            public string reply { get; set; }
+        }
+        readonly List<Turn> history = new List<Turn>();
         Target target;
         string service = "http://127.0.0.1:11434/v1", model = "", secret = "";
         uint observing;
         System.Drawing.Point previousPointer;
         bool awaitingModel;
+        int executingTurn = -1;
 
         partial void SelectWindow()
         {
@@ -84,6 +90,7 @@ namespace Skydive
         {
             if (target == null) return false;
             if (!target.ForegroundAllowed()) return true;
+            if (session.Current(executingTurn)) return LastInput() != observing;
             var current = System.Windows.Forms.Cursor.Position;
             bool moved = previousPointer != current;
             previousPointer = current;
@@ -133,6 +140,7 @@ namespace Skydive
                 view.Note("发送给 " + model + "\n" + service + "\n指令  " + input +
                     "\n附带本轮最近 " + history.Count + " 条对话记录" +
                     (instructions == "" ? "" : "\n自定义指令  " + instructions));
+                foreach (var turn in history) view.Note("你  " + turn.input + "\n助手  " + turn.reply);
                 if (!Confirm(view, "仅发送这张图和上述内容") || !session.Current(id))
                 {
                     if (session.Current(id)) status.Text = "已取消，本次画面未发送。";
@@ -170,7 +178,7 @@ namespace Skydive
                             default: throw new InvalidOperationException();
                         }
                         var confirm = new Sheet(this, "核对目标与影响");
-                        confirm.Note(bound.ToString() + "\n目标控件  " + bound.Describe(reply.kind, reply.x, reply.y) + "\n" + effect);
+                        confirm.Note(bound.ToString() + "\n目标控件  " + bound.Describe(reply.kind, reply.x, reply.y, reply.correction) + "\n" + effect);
                         confirm.Note("模型说明  " + reply.text + "\n请检查绿色标注。外发、支付、删除、发布或账户操作请取消后手动完成。");
                         if (!Confirm(confirm, "只允许这一步") || !session.Current(id))
                         {
@@ -178,17 +186,18 @@ namespace Skydive
                             return;
                         }
                         marker.Clear();
+                        executingTurn = id;
                         observing = LastInput();
                         awaitingModel = true;
                         await Task.Delay(delay, token);
                         if (!session.Current(id)) return;
                         if (!bound.Valid() || TakenOver()) { PauseTarget(); return; }
-                        string result = await OnTarget(delegate { return bound.Execute(reply.kind, reply.x, reply.y, reply.value, token); }, token);
+                        string result = await OnTarget(delegate { return bound.Execute(reply.kind, reply.x, reply.y, reply.value, token, reply.correction); }, token);
                         if (!session.Current(id)) return;
                         status.Text = result;
                     }
                 }
-                history.Add(new { input = input, reply = status.Text });
+                history.Add(new Turn { input = input, reply = status.Text });
                 if (history.Count > 3) history.RemoveAt(0);
                 ReadReply(status.Text);
             }
@@ -199,7 +208,11 @@ namespace Skydive
                 status.Text = ex is Target.Refused ? ex.Message :
                     "已停止，请检查窗口状态和模型组件，重新选择窗口后再试。";
             }
-            finally { if (session.Current(id)) awaitingModel = false; }
+            finally
+            {
+                if (session.Current(id)) awaitingModel = false;
+                if (executingTurn == id) executingTurn = -1;
+            }
         }
     }
 }

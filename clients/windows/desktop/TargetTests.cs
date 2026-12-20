@@ -89,7 +89,10 @@ namespace Skydive
                 Check(Target.Take(ref pending, "click", at, CancellationToken.None) == button && pending == null,
                     "同一画面只允许一次操作");
                 Check(edit.Same(read().Single(c => c.Kind == "type")), "控件未改变");
+                Target.MatchEdit(edit, read().Single(c => c.Kind == "type"));
+                RejectTarget(() => Target.MatchEdit(null, edit), "未执行过输入不能改口覆盖");
                 box.Text = "已接管";
+                RejectTarget(() => Target.MatchEdit(edit, read().Single(c => c.Kind == "type")), "纠正前必须与上次写入内容一致");
                 Check(!edit.Same(read().Single(c => c.Kind == "type")), "手动改写后不得覆盖");
                 RejectTarget(() => Target.CompareFrame(controls, read()), "其他输入框变化时旧按钮也不得执行");
                 box.AcceptsReturn = true;

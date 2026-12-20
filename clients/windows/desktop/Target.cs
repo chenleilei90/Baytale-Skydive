@@ -58,6 +58,7 @@ namespace Skydive
         static readonly int OwnPid = System.Diagnostics.Process.GetCurrentProcess().Id;
         readonly Binding window;
         Choice[] frame;
+        Choice lastEdit;
 
         Target(Binding binding) { window = binding; }
         public Rect Bounds { get { return window.Bounds; } }
@@ -316,11 +317,17 @@ namespace Skydive
                 !NumericCode.IsMatch(value), "仅支持单行普通文字，敏感内容请手动输入。");
         }
 
-        internal string Describe(string kind, int x, int y)
+        internal static void MatchEdit(Choice previous, Choice current)
+        {
+            Require(previous != null && previous.Same(current), "无法核对上次写入的输入框和内容，请手动检查。");
+        }
+
+        internal string Describe(string kind, int x, int y, bool correction = false)
         {
             var seen = frame;
             Require(seen != null, Changed);
             var item = Pick(seen, kind, Pixel(Bounds, x, y));
+            if (correction) MatchEdit(lastEdit, item);
             if (!string.IsNullOrWhiteSpace(item.Name)) return item.Name;
             Require(kind != "click", "这里的按钮没有可核对的名称，请手动操作。");
             return kind == "type" ? "未命名输入框" : "未命名滚动区";
@@ -354,13 +361,15 @@ namespace Skydive
             Require(!token.IsCancellationRequested, Stopped);
         }
 
-        public string Execute(string kind, int x, int y, string value, CancellationToken token)
+        public string Execute(string kind, int x, int y, string value, CancellationToken token, bool correction = false)
         {
             try
             {
                 var point = Pixel(Bounds, x, y);
                 var snapshot = frame;
                 var saved = Take(ref frame, kind, point, token);
+                var previous = Interlocked.Exchange(ref lastEdit, null);
+                if (correction) MatchEdit(previous, saved);
                 int pages = kind == "scroll" ? Pages(value) : 1;
                 if (kind == "type") CheckText(value);
                 if (kind == "click") Require(string.IsNullOrEmpty(value) && !string.IsNullOrWhiteSpace(saved.Name), Changed);
@@ -392,6 +401,8 @@ namespace Skydive
                         Require(IsForeground() && !token.IsCancellationRequested, Stopped);
                         field.SetValue(value);
                         Require(field.Current.Value == value, "无法确认修改结果，请检查输入框。");
+                        live.Value = value;
+                        if (!token.IsCancellationRequested) lastEdit = live;
                         return "已替换并核对输入框全文。";
                     }
                     Require(kind == "scroll", Changed);

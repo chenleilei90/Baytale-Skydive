@@ -89,10 +89,10 @@ namespace Skydive
         void SpeechStarted(int id)
         {
             if (id != voiceId || !listening || !session.Active) return;
-            if (dialog != null) { speechTurn = -1; return; }
             speechTurn = session.Interrupt();
             awaitingModel = false;
             marker.Clear();
+            if (dialog != null && dialog.IsVisible) dialog.Close();
             status.Text = "正在听…";
         }
 

@@ -114,7 +114,7 @@ namespace Skydive
             menu.Items.Add("显示助手", null, delegate { Reveal(); });
             menu.Items.Add("停止并结束分享", null, delegate { Stop(); });
             menu.Items.Add("退出", null, delegate { Close(); });
-            tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = Title,
+            tray = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Text = Title,
                 ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { Reveal(); };
         }
@@ -221,7 +221,15 @@ namespace Skydive
             if (session.Control)
             {
                 practice.Data.Prepare(input);
+                string title = practice.Data.Title;
+                bool saved = practice.Data.Saved;
                 await System.Threading.Tasks.Task.Delay(delay);
+                if (!session.Current(id) || practice == null) return;
+                if (title != practice.Data.Title || saved != practice.Data.Saved)
+                {
+                    status.Text = "检测到手动修改，已取消本次练习操作。";
+                    return;
+                }
             }
             if (!session.Current(id) || practice == null) return;
             var element = practice.Apply(input, session.Control);

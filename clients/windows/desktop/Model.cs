@@ -10,6 +10,7 @@ namespace Skydive
     sealed class Suggestion
     {
         public string kind { get; set; }
+        public bool correction { get; set; }
         public int x { get; set; }
         public int y { get; set; }
         public string value { get; set; }

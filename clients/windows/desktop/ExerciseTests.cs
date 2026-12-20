@@ -26,6 +26,7 @@ namespace Skydive
             timer.Start();
             win.ContentRendered += delegate
             {
+                input.Focus();
                 win.Activate();
                 Console.WriteLine(new WindowInteropHelper(win).Handle.ToInt64());
             };
@@ -47,6 +48,11 @@ namespace Skydive
                     Thread.Sleep(400);
                     var target = Target.Bind(h);
                     Check(target != null && target.Valid(), "只绑定合成窗口");
+                    if (!target.ForegroundAllowed())
+                    {
+                        var testControl = Target.Inspect(h, child.Id).Single(c => c.Kind == "type");
+                        testControl.Element.SetFocus();
+                    }
                     for (int i = 0; i < 40 && !target.ForegroundAllowed(); i++) Thread.Sleep(100);
                     Check(target.ForegroundAllowed(), "测试窗口未获得焦点，已停止。请在测试窗口可见时点击其标题栏。");
                     foreach (string kind in new[] { "type", "click" })

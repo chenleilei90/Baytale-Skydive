@@ -73,3 +73,14 @@ def test_reject_unknown_or_unsafe(result):
 def test_local_scroll():
     answer = asyncio.run(desktop_zh.reply(sample(input="向下滚动两页", control=True)))
     assert answer["kind"] == "scroll" and answer["value"] == "2"
+
+
+def test_correction(monkeypatch):
+    async def answer(self, messages, **kwargs):
+        yield json.dumps(dict(kind="type", x=80, y=24, value="周报", text="替换标题"))
+
+    monkeypatch.setattr(desktop_zh.OpenAICompatibleProvider, "stream", answer)
+    revision = asyncio.run(desktop_zh.reply(sample(input="等等，改成月报", control=True)))
+    assert revision["correction"] and revision["value"] == "月报"
+    combined = asyncio.run(desktop_zh.reply(sample(input="把标题改成周报，等等，改成月报", control=True)))
+    assert not combined["correction"] and combined["value"] == "月报"

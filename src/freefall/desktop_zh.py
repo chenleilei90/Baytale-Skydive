@@ -66,6 +66,9 @@ async def reply(data: dict) -> dict:
     # 仅限明确的一步请求。指令里的输入原文不参与判断，问句与多步句只可指导。
     literal = intent.text if intent and intent.kind == "type" else None
     command = text.strip().rstrip("。！!") if literal is None else "输入"
+    revision = re.fullmatch(r"(?:(把标题改成[\w -]{1,60})[，, ]*)?(?:等等[，, ]*)?改成([\w -]{1,60})", command)
+    if revision:
+        command = "改成" + revision[2]
     ambiguous = re.search(
         r"不要|不许|别|停止|取消|能否|如何|怎么|哪里|在哪|[吗呢么？?，,；;。\n]|再|然后|之后|接着|并|如果|同时", command
     )
@@ -94,6 +97,10 @@ async def reply(data: dict) -> dict:
                 "click" if verb.startswith(("点", "按")) else "scroll" if ("翻" in verb or "滚" in verb) else "type"
             )
             if result["kind"] != expected:
+                return {**result, "kind": "point", "value": ""}
+            if revision:
+                result.update(correction=revision[1] is None, value=revision[2])
+            elif command.startswith("改成"):
                 return {**result, "kind": "point", "value": ""}
             if literal is not None:
                 if len(literal) > 400:

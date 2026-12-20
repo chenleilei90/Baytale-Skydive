@@ -76,8 +76,7 @@ namespace Skydive
         public void Confirm(string title)
         {
             Action(title, delegate { DialogResult = true; });
-            var cancel = Add(new Button { Content = "取消", Padding = new Thickness(8, 5, 8, 5), IsCancel = true });
-            cancel.Focusable = true;
+            Add(new Button { Content = "取消", Padding = new Thickness(8, 5, 8, 5), IsCancel = true });
         }
     }
 

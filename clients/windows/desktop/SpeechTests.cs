@@ -69,9 +69,13 @@ namespace Skydive
             id = voiceId;
             dialog = new Window { ShowActivated = false, ShowInTaskbar = false };
             dialog.Show();
+            previous = session.Token;
             SpeechStarted(id);
+            Tests.Check(previous.IsCancellationRequested && !dialog.IsVisible, "确认期间开口立即作废旧动作");
             VoiceResult(id, "把标题改成周报", 1);
-            Tests.Check(dialog.IsVisible && practice.Data.Title == "季报", "语音不能代替确认");
+            Tests.Check(practice.Data.Title == "季报", "语音不能代替确认");
+            dialog = new Window { ShowActivated = false, ShowInTaskbar = false };
+            dialog.Show();
             SpeechStarted(id);
             VoiceResult(id, "先停一下。", .1f);
             Tests.Check(!dialog.IsVisible && !session.Active && !listening, "确认时仍能喊停");
