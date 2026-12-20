@@ -18,11 +18,13 @@ namespace Skydive
         static partial void PanelTests();
 
         [STAThread]
-        public static int Main()
+        public static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
             try
             {
+                if (args.Length == 1 && args[0] == "--fixture") return Fixture();
+                if (args.Length == 1 && args[0] == "--exercise") { Exercise(); return 0; }
                 var s = new Session();
                 Check(!s.Active && !s.Control && !s.Current(0), "启动时无授权");
                 int guide = s.Begin(false);

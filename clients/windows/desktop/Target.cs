@@ -113,14 +113,19 @@ namespace Skydive
             finally { SetThreadDpiAwarenessContext(previous); }
         }
 
+        internal static Target Bind(IntPtr h)
+        {
+            Binding current;
+            return Read(h, out current) && !Sensitive(current.App + " " + current.Title) ? new Target(current) : null;
+        }
+
         public static Target[] List()
         {
             var items = new List<Target>();
             EnumWindows(delegate(IntPtr h, IntPtr ignored)
             {
-                Binding current;
-                if (Read(h, out current) && !Sensitive(current.App + " " + current.Title))
-                    items.Add(new Target(current));
+                var item = Bind(h);
+                if (item != null) items.Add(item);
                 return true;
             }, IntPtr.Zero);
             return items.GroupBy(item => item.ToString()).Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
