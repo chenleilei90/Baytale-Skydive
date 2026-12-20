@@ -66,15 +66,14 @@ async def reply(data: dict) -> dict:
     # 仅限明确的一步请求。指令里的输入原文不参与判断，问句与多步句只可指导。
     literal = intent.text if intent and intent.kind == "type" else None
     command = text.strip().rstrip("。！!") if literal is None else "输入"
+    command = command.removeprefix("请").removeprefix("帮我")
     revision = re.fullmatch(r"(?:(把标题改成[\w -]{1,60})[，, ]*)?(?:等等[，, ]*)?改成([\w -]{1,60})", command)
     if revision:
         command = "改成" + revision[2]
     ambiguous = re.search(
         r"不要|不许|别|停止|取消|能否|如何|怎么|哪里|在哪|[吗呢么？?，,；;。\n]|再|然后|之后|接着|并|如果|同时", command
     )
-    verbs = re.match(
-        r"^(?:请)?(?:帮我)?(点击|点一下|点|按下|输入|填写|把|将|改成|修改|滚动|翻页|[向往]?[上下](?:翻|滚))", command
-    )
+    verbs = re.match(r"^(点击|点一下|点|按下|输入|填写|把|将|改成|修改|滚动|翻页|[向往]?[上下](?:翻|滚))", command)
     control = data["control"] is True and bool(verbs) and not ambiguous
     if intent and intent.kind == "scroll" and abs(intent.pages) in (1, 2, 3):
         return dict(kind="scroll" if control else "point", text=text, x=500, y=500, value=str(int(intent.pages)))

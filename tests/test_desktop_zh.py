@@ -75,12 +75,22 @@ def test_local_scroll():
     assert answer["kind"] == "scroll" and answer["value"] == "2"
 
 
-def test_correction(monkeypatch):
+@pytest.mark.parametrize(
+    ("request_text", "correction", "value"),
+    [
+        ("改成月报", True, "月报"),
+        ("请改成月报", True, "月报"),
+        ("帮我改成月报", True, "月报"),
+        ("请帮我改成月报", True, "月报"),
+        ("请帮我改成请帮我核对", True, "请帮我核对"),
+        ("等等，改成月报", True, "月报"),
+        ("把标题改成周报，等等，改成月报", False, "月报"),
+    ],
+)
+def test_correction(monkeypatch, request_text, correction, value):
     async def answer(self, messages, **kwargs):
         yield json.dumps(dict(kind="type", x=80, y=24, value="周报", text="替换标题"))
 
     monkeypatch.setattr(desktop_zh.OpenAICompatibleProvider, "stream", answer)
-    revision = asyncio.run(desktop_zh.reply(sample(input="等等，改成月报", control=True)))
-    assert revision["correction"] and revision["value"] == "月报"
-    combined = asyncio.run(desktop_zh.reply(sample(input="把标题改成周报，等等，改成月报", control=True)))
-    assert not combined["correction"] and combined["value"] == "月报"
+    revision = asyncio.run(desktop_zh.reply(sample(input=request_text, control=True)))
+    assert revision["correction"] is correction and revision["value"] == value

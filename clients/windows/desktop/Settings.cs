@@ -82,12 +82,10 @@ namespace Skydive
 
     sealed partial class Desktop
     {
-        internal static string MemoryFile
-        {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Baytale Skydive", "instructions.txt"); }
-        }
-
+        string memoryFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Baytale Skydive", "instructions.txt");
         string instructions = "";
+        string savedInstruction = "";
+        bool RememberInstruction { get { return savedInstruction.Length != 0 && savedInstruction == instructions; } }
         string locale = "zh-CN";
         bool spoken;
         bool once;
@@ -123,7 +121,7 @@ namespace Skydive
             var speed = sheet.Pick(new[] { "快速  ·  0.25 秒", "适中  ·  0.7 秒", "慢速  ·  1.5 秒" }, delay == 250 ? 0 : delay == 700 ? 1 : 2);
             sheet.Note("自定义指令会随每轮请求发送给所选模型。请勿填入隐私或密钥。");
             var memo = sheet.Field(instructions);
-            var remember = sheet.Add(new CheckBox { Content = "在这台电脑记住自定义指令，其他选项仅本次生效", IsChecked = File.Exists(MemoryFile) });
+            var remember = sheet.Add(new CheckBox { Content = "在这台电脑记住自定义指令，其他选项仅本次生效", IsChecked = RememberInstruction });
             sheet.Action("清除记忆和本轮会话", delegate
             {
                 if (SaveInstruction(""))
@@ -148,9 +146,12 @@ namespace Skydive
         {
             try
             {
-                if (text.Length == 0 && !File.Exists(MemoryFile)) return true;
-                Directory.CreateDirectory(Path.GetDirectoryName(MemoryFile));
-                File.WriteAllText(MemoryFile, text);
+                if (text.Length != 0 || File.Exists(memoryFile))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(memoryFile));
+                    File.WriteAllText(memoryFile, text);
+                }
+                savedInstruction = text;
                 return true;
             }
             catch (IOException) { status.Text = "未能写入本机偏好。请检查文件占用。"; }
@@ -160,12 +161,13 @@ namespace Skydive
 
         void LoadInstruction()
         {
+            instructions = savedInstruction = "";
             try
             {
-                if (File.Exists(MemoryFile))
+                if (File.Exists(memoryFile))
                 {
-                    string saved = File.ReadAllText(MemoryFile);
-                    if (saved.Length <= 500) instructions = saved;
+                    string saved = File.ReadAllText(memoryFile);
+                    if (saved.Length <= 500) instructions = savedInstruction = saved.Trim();
                 }
             }
             catch (IOException) { status.Text = "暂时无法读取已保存的指令。"; }
