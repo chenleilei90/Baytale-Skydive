@@ -55,7 +55,15 @@ namespace Skydive
                 image.StreamSource = stream;
                 image.EndInit();
             }
-            Add(new Image { Source = image, MaxHeight = 255, Stretch = Stretch.Uniform });
+            var preview = new Image { Source = image, MaxHeight = 255, Stretch = Stretch.Uniform };
+            var scroll = Add(new ScrollViewer { Content = preview, MaxHeight = 320, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            Action("切换原图大小", delegate
+            {
+                bool fit = preview.MaxHeight == 255;
+                preview.MaxHeight = fit ? double.PositiveInfinity : 255;
+                preview.Width = fit ? image.PixelWidth : double.NaN;
+                scroll.HorizontalScrollBarVisibility = fit ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+            });
         }
 
         public void Action(string title, Action callback)
@@ -91,6 +99,10 @@ namespace Skydive
             try
             {
                 sheet.Confirm(action);
+                if (target != null) sheet.Deactivated += delegate
+                {
+                    if (sheet.IsVisible && sheet.DialogResult == null) PauseTarget();
+                };
                 return sheet.ShowDialog() == true;
             }
             finally { dialog = null; }

@@ -57,9 +57,16 @@ namespace Skydive
         public bool Saved;
         string previous;
 
+        public void Prepare(string request)
+        {
+            if (Regex.IsMatch(request, @"^(?:请|帮我)?(?:(?:把|将)?标题(?:改为|改成|修改为|设为)|输入)"))
+                previous = Title;
+        }
+
         public string Resolve(string request, bool control)
         {
             string text = request.Trim().TrimEnd('。', '！', '!', '？', '?');
+            text = Regex.Replace(text, @"^((?:把|将)?标题改成)[\p{L}\p{N}]{1,60}[，, ]*等等[，, ]*改成", "$1");
             if (Regex.IsMatch(text, @"^(?:请|帮我)?(?:指出|指一下|找到|圈出|标出|高亮|看看)?(?:一下)?[「“]?(保存|标题)[”」]?(?:按钮)?(?:的?位置|在哪[里儿]?)?$"))
                 return text.Contains("保存") ? "save" : "title";
             if (Regex.IsMatch(text, @"^(?:请|帮我)?(?:点击|点一下|按下)保存(?:按钮)?$"))

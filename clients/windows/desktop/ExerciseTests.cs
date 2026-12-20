@@ -47,7 +47,8 @@ namespace Skydive
                     Thread.Sleep(400);
                     var target = Target.Bind(h);
                     Check(target != null && target.Valid(), "只绑定合成窗口");
-                    Check(target.ForegroundAllowed(), "测试窗口未获得焦点");
+                    for (int i = 0; i < 40 && !target.ForegroundAllowed(); i++) Thread.Sleep(100);
+                    Check(target.ForegroundAllowed(), "测试窗口未获得焦点，已停止。请在测试窗口可见时点击其标题栏。");
                     foreach (string kind in new[] { "type", "click" })
                     {
                         var bytes = target.Capture();

@@ -64,7 +64,7 @@ namespace Skydive
             scope = Find<TextBlock>("Scope");
             Find<FrameworkElement>("Grip").MouseLeftButtonDown += delegate { DragMove(); };
             prompt.TextChanged += delegate { Find<TextBlock>("Hint").Visibility = prompt.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden; };
-            prompt.KeyDown += delegate(object sender, System.Windows.Input.KeyEventArgs e)
+            prompt.KeyUp += delegate(object sender, System.Windows.Input.KeyEventArgs e)
             {
                 if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; Submit(); }
             };
@@ -218,7 +218,11 @@ namespace Skydive
             int id = session.Interrupt();
             marker.Clear();
             if (practice == null) { Ask(input, id); return; }
-            if (session.Control) await System.Threading.Tasks.Task.Delay(delay);
+            if (session.Control)
+            {
+                practice.Data.Prepare(input);
+                await System.Threading.Tasks.Task.Delay(delay);
+            }
             if (!session.Current(id) || practice == null) return;
             var element = practice.Apply(input, session.Control);
             if (element == null) { status.Text = "练习只支持下方示例。请一次说一个动作。"; return; }

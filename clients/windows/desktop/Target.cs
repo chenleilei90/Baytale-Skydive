@@ -204,17 +204,22 @@ namespace Skydive
                     string kind = c.ControlType == ControlType.Edit ? "type" :
                         c.ControlType == ControlType.Button ? "click" :
                         (bool)e.GetCachedPropertyValue(AutomationElement.IsScrollPatternAvailableProperty) ? "scroll" : null;
-                    if (kind == null) continue;
+                    if (kind == null && c.ControlType != ControlType.ListItem && c.ControlType != ControlType.TabItem) continue;
                     var item = new Choice { Element = e, Kind = kind, Name = c.Name, Id = c.AutomationId,
                         Bounds = c.BoundingRectangle, Runtime = e.GetRuntimeId() };
                     if (kind == "type")
                     {
                         Require(false.Equals(e.GetCachedPropertyValue(AutomationElement.IsPasswordProperty, true)), Protected);
                         object value;
-                        if (!e.TryGetCurrentPattern(ValuePattern.Pattern, out value) || ((ValuePattern)value).Current.IsReadOnly) continue;
+                        Require(e.TryGetCurrentPattern(ValuePattern.Pattern, out value), Protected);
                         item.Value = ((ValuePattern)value).Current.Value;
                         Require(!Sensitive(item.Value) && !NumericCode.IsMatch(item.Value), Protected);
+                        if (((ValuePattern)value).Current.IsReadOnly || item.Value.Length > 400 ||
+                            item.Value.Any(char.IsControl) || item.Value.Contains("\u2028") || item.Value.Contains("\u2029"))
+                            item.Kind = "readonly";
                     }
+                    if (kind == null)
+                        item.Value = e.GetCurrentPropertyValue(SelectionItemPattern.IsSelectedProperty).ToString();
                     controls.Add(item);
                 }
             }
@@ -290,7 +295,7 @@ namespace Skydive
                 var bytes = Print(window.Handle, Bounds);
                 Ready(token);
                 var after = Inspect(window.Handle, window.Pid);
-                Require(before.Length == after.Length && before.Zip(after, (a, b) => a.Same(b)).All(same => same), Changed);
+                CompareFrame(before, after);
                 Ready(token);
                 Interlocked.Exchange(ref frame, after);
                 return bytes;
@@ -300,6 +305,11 @@ namespace Skydive
         }
 
         static readonly Regex NumericCode = new Regex(@"\A\s*\d{4,8}\s*\z");
+        internal static void CompareFrame(Choice[] before, Choice[] after)
+        {
+            Require(before.Length == after.Length && before.Zip(after, (a, b) => a.Same(b)).All(same => same), Changed);
+        }
+
         internal static void CheckText(string value)
         {
             Require(!string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl) && !Sensitive(value) &&
@@ -349,6 +359,7 @@ namespace Skydive
             try
             {
                 var point = Pixel(Bounds, x, y);
+                var snapshot = frame;
                 var saved = Take(ref frame, kind, point, token);
                 int pages = kind == "scroll" ? Pages(value) : 1;
                 if (kind == "type") CheckText(value);
@@ -359,7 +370,9 @@ namespace Skydive
                 for (int i = 0; i < Math.Abs(pages); i++)
                 {
                     Ready(token);
-                    var live = Pick(Inspect(window.Handle, window.Pid), kind, point);
+                    var current = Inspect(window.Handle, window.Pid);
+                    if (i == 0) CompareFrame(snapshot, current);
+                    var live = Pick(current, kind, point);
                     Require(saved.Same(live), Changed);
                     var element = live.Element;
                     if (kind == "click")

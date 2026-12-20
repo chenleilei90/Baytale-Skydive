@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import re
 import sys
 from urllib.parse import urlsplit
 
@@ -60,9 +61,18 @@ async def reply(data: dict) -> dict:
         or dest.fragment
     ):
         raise ValueError
-    control = data["control"] is True
     text = data["input"]
     intent = instant.match(text, platform="windows")
+    # 仅限明确的一步请求。指令里的输入原文不参与判断，问句与多步句只可指导。
+    literal = intent.text if intent and intent.kind == "type" else None
+    command = text.strip().rstrip("。！!") if literal is None else "输入"
+    ambiguous = re.search(
+        r"不要|不许|别|停止|取消|能否|如何|怎么|哪里|在哪|[吗呢么？?，,；;。\n]|再|然后|之后|接着|并|如果|同时", command
+    )
+    verbs = re.match(
+        r"^(?:请)?(?:帮我)?(点击|点一下|点|按下|输入|填写|把|将|改成|修改|滚动|翻页|[向往]?[上下](?:翻|滚))", command
+    )
+    control = data["control"] is True and bool(verbs) and not ambiguous
     if intent and intent.kind == "scroll" and abs(intent.pages) in (1, 2, 3):
         return dict(kind="scroll" if control else "point", text=text, x=500, y=500, value=str(int(intent.pages)))
     provider = OpenAICompatibleProvider(data["model"], data.get("key") or None, url)
@@ -77,7 +87,19 @@ async def reply(data: dict) -> dict:
             parts.append(chunk)
         if provider.timing.truncated:
             raise ValueError
-        return parse("".join(parts), control)
+        result = parse("".join(parts), control)
+        if result["kind"] in ("click", "type", "scroll"):
+            verb = verbs[1]
+            expected = (
+                "click" if verb.startswith(("点", "按")) else "scroll" if ("翻" in verb or "滚" in verb) else "type"
+            )
+            if result["kind"] != expected:
+                return {**result, "kind": "point", "value": ""}
+            if literal is not None:
+                if len(literal) > 400:
+                    raise ValueError
+                result["value"] = literal
+        return result
     finally:
         await _http.aclose_all()
 

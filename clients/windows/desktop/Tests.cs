@@ -48,6 +48,12 @@ namespace Skydive
                 Check(p.Resolve("改成下周", true) == null && p.Title == "手动修改", "用户已接管");
                 Check(p.Resolve("不要点击保存", true) == null && !p.Saved, "否定");
                 Check(p.Resolve("点击保存", true) == "save" && p.Saved, "练习保存");
+                Check(p.Resolve("把标题改成周报，等等，改成月报", true) == "title" && p.Title == "月报", "同一句内纠正");
+                p.Prepare("把标题改成日报");
+                Check(p.Resolve("等等，改成季报", true) == "title" && p.Title == "季报", "尚未写入时纠正");
+                p.Prepare("把标题改成周报");
+                p.Title = "手改";
+                Check(p.Resolve("等等，改成季报", true) == null && p.Title == "手改", "改口前已手动编辑");
                 Check(p.Resolve("把标题改成周报，然后点击保存", true) == null, "拒绝多步");
                 Check(p.Resolve("输入“  简报🎤，二  ”", true) == "title" && p.Title == "  简报🎤，二  ", "保留原文");
                 TargetTests();

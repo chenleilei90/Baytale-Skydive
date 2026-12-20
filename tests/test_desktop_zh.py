@@ -15,7 +15,7 @@ def sample(**changes):
     data = dict(
         url="http://127.0.0.1:8099/v1",
         model="test",
-        input="保存在哪里",
+        input="点击保存",
         jpeg=base64.b64encode(b"fixture").decode(),
         width=420,
         height=250,
@@ -32,7 +32,7 @@ def test_guide_only(monkeypatch):
         assert payload["model"] == "test"
         parts = payload["messages"][-1]["content"]
         assert parts[0]["image_url"]["url"] == "data:image/jpeg;base64,Zml4dHVyZQ=="
-        assert "保存在哪里" in parts[1]["text"]
+        assert "保存" in parts[1]["text"]
         answer = dict(kind="click", x=400, y=100, text="保存按钮")
         stream = json.dumps({"choices": [{"delta": {"content": json.dumps(answer)}}]})
         return httpx.Response(200, text=f"data: {stream}\n\ndata: [DONE]\n\n")
@@ -42,6 +42,8 @@ def test_guide_only(monkeypatch):
             monkeypatch.setattr(_http, "client", lambda _: client)
             assert (await desktop_zh.reply(sample()))["kind"] == "point"
             assert (await desktop_zh.reply(sample(control=True)))["kind"] == "click"
+            for phrase in ("不要点保存", "点击保存然后关闭", "先保存，再关闭", "保存在哪里？", "点保存并退出"):
+                assert (await desktop_zh.reply(sample(control=True, input=phrase)))["kind"] == "point"
 
     asyncio.run(run())
 

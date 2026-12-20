@@ -25,6 +25,7 @@ namespace Skydive
         Target target;
         string service = "http://127.0.0.1:11434/v1", model = "", secret = "";
         uint observing;
+        System.Drawing.Point previousPointer;
         bool awaitingModel;
 
         partial void SelectWindow()
@@ -81,15 +82,20 @@ namespace Skydive
 
         bool TakenOver()
         {
-            return target != null && (!target.ForegroundAllowed() ||
-                ((awaitingModel || target.IsForeground()) && LastInput() != observing));
+            if (target == null) return false;
+            if (!target.ForegroundAllowed()) return true;
+            var current = System.Windows.Forms.Cursor.Position;
+            bool moved = previousPointer != current;
+            previousPointer = current;
+            if (!target.IsForeground() && (!awaitingModel || IsMouseOver)) return false;
+            return LastInput() != observing && (awaitingModel || !moved || GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0);
         }
 
         partial void WatchTarget()
         {
             if (target == null || dialog != null) return;
             if (!target.Valid() || TakenOver()) PauseTarget();
-            else if (!awaitingModel) observing = LastInput();
+            else if (!awaitingModel || IsMouseOver) observing = LastInput();
         }
 
         void PauseTarget()

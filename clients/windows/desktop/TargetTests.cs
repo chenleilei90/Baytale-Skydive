@@ -91,8 +91,16 @@ namespace Skydive
                 Check(edit.Same(read().Single(c => c.Kind == "type")), "控件未改变");
                 box.Text = "已接管";
                 Check(!edit.Same(read().Single(c => c.Kind == "type")), "手动改写后不得覆盖");
+                RejectTarget(() => Target.CompareFrame(controls, read()), "其他输入框变化时旧按钮也不得执行");
+                box.AcceptsReturn = true;
+                box.Text = "一段草稿\r\n第二段";
+                Check(!read().Any(c => c.Kind == "type"), "拒绝替换多行内容");
+                box.AcceptsReturn = false;
                 box.Text = "123456";
                 RejectTarget(() => read(), "不得分享疑似验证码");
+                box.IsReadOnly = true;
+                RejectTarget(() => read(), "只读框中的疑似验证码也不能分享");
+                box.IsReadOnly = false;
                 box.Text = "样本";
                 stack.Children.Add(new PasswordBox());
                 window.UpdateLayout();
