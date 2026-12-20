@@ -1,0 +1,73 @@
+"""合成图像与本机模拟服务验证，不访问外部服务。"""
+
+import asyncio
+import base64
+import json
+
+import httpx
+import pytest
+
+from freefall import desktop_zh
+from freefall.providers import _http
+
+
+def sample(**changes):
+    data = dict(
+        url="http://127.0.0.1:8099/v1",
+        model="test",
+        input="保存在哪里",
+        jpeg=base64.b64encode(b"fixture").decode(),
+        width=420,
+        height=250,
+        control=False,
+        history=[],
+    )
+    return data | changes
+
+
+def test_guide_only(monkeypatch):
+    def response(request):
+        payload = json.loads(request.content)
+        assert request.url.path == "/v1/chat/completions"
+        assert payload["model"] == "test"
+        parts = payload["messages"][-1]["content"]
+        assert parts[0]["image_url"]["url"] == "data:image/jpeg;base64,Zml4dHVyZQ=="
+        assert "保存在哪里" in parts[1]["text"]
+        answer = dict(kind="click", x=400, y=100, text="保存按钮")
+        stream = json.dumps({"choices": [{"delta": {"content": json.dumps(answer)}}]})
+        return httpx.Response(200, text=f"data: {stream}\n\ndata: [DONE]\n\n")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(response)) as client:
+            monkeypatch.setattr(_http, "client", lambda _: client)
+            assert (await desktop_zh.reply(sample()))["kind"] == "point"
+            assert (await desktop_zh.reply(sample(control=True)))["kind"] == "click"
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("url", ["http://example.org", "https://a:b@example.org", "ftp://localhost", "https://a/?k=1"])
+def test_refuse_endpoint(url):
+    with pytest.raises(ValueError):
+        asyncio.run(desktop_zh.reply(sample(url=url)))
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"kind": "shell"},
+        {"kind": "click", "x": 1000, "y": 4},
+        {"kind": "click", "x": -1, "y": 5},
+        {"kind": "type", "x": 3, "y": 5, "value": "hello\n"},
+        {"kind": "type", "x": True, "y": 5, "value": "hello"},
+        {"kind": "type", "x": 500, "y": 301, "value": ""},
+    ],
+)
+def test_reject_unknown_or_unsafe(result):
+    with pytest.raises(ValueError):
+        desktop_zh.parse(json.dumps({"text": "示例"} | result), True)
+
+
+def test_local_scroll():
+    answer = asyncio.run(desktop_zh.reply(sample(input="向下滚动两页", control=True)))
+    assert answer["kind"] == "scroll" and answer["value"] == "2"

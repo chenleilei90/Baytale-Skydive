@@ -1,0 +1,61 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="#151E2C" CornerRadius="17" BorderBrush="#344153" BorderThickness="1" Padding="14,12">
+    <Border.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#263446"/>
+            <Setter Property="Foreground" Value="#EEF4FF"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Margin" Value="3,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Box" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".78"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".6"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Border.Resources>
+    <StackPanel>
+        <DockPanel LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Name="Mode" Content="仅指导" ToolTip="切换指导和代操作"/>
+                <Button Name="Choose" Content="选窗口" ToolTip="选择一个窗口和模型"/>
+                <Button Name="Practice" Content="练习"/>
+                <Button Name="Settings" Content="设置"/>
+                <Button Name="Stop" Content="■  停止" Background="#57343D" Foreground="#FFD7D4" ToolTip="一秒内按两次 Esc"/>
+                <Button Name="Hide" Content="—" Background="Transparent" Padding="7,2" ToolTip="停止并收起到托盘"/>
+                <Button Name="Exit" Content="×" FontSize="18" Background="Transparent" Padding="6,0" ToolTip="退出"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Name="Grip" Cursor="SizeAll" Background="Transparent">
+                <Path Fill="#68E3BE" Data="M0,11 L11,1 L21,1 L9,11 Z M4,14 L14,14 L24,5 L19,17 L10,23 Z"/>
+                <TextBlock VerticalAlignment="Center" Text="Baytale Skydive" Margin="9,0,0,0" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="17" Foreground="White"/>
+            </StackPanel>
+        </DockPanel>
+        <Border Background="#F5F7FC" Margin="0,12,0,10" CornerRadius="10" Padding="12,6,6,6">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Name="Run" Background="#57DABA" Foreground="#062E27" FontWeight="SemiBold" Content="发送  ↵"/>
+                <Button DockPanel.Dock="Right" Name="Mic" Background="#E3EAF3" Foreground="#162B3D" Content="语音" ToolTip="启用本机语音识别，再点一次关闭"/>
+                <Grid>
+                    <TextBlock Name="Hint" Text="试试「帮我指出保存位置」" VerticalAlignment="Center" Foreground="#65758C" IsHitTestVisible="False"/>
+                    <TextBox Name="Request" AutomationProperties.Name="文字指令" MaxLength="1500" Padding="0,5" Margin="0,0,7,0" BorderThickness="0" Background="Transparent" Foreground="#132234" VerticalContentAlignment="Center" FontSize="15"/>
+                </Grid>
+            </DockPanel>
+        </Border>
+        <DockPanel>
+            <Button Name="Clear" DockPanel.Dock="Right" Content="清除标注" Foreground="#BBCCDF" Background="Transparent" Padding="4,3"/>
+            <TextBlock Name="Scope" DockPanel.Dock="Left" FontWeight="SemiBold" Foreground="#7DE2C9" MaxWidth="175" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" VerticalAlignment="Center"/>
+            <ScrollViewer MaxHeight="86" VerticalScrollBarVisibility="Auto" VerticalAlignment="Center">
+                <TextBlock Name="Status" Foreground="#D0DBE6" TextWrapping="Wrap" LineHeight="21"/>
+            </ScrollViewer>
+        </DockPanel>
+    </StackPanel>
+</Border>
