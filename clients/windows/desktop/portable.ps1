@@ -1,4 +1,4 @@
-param([string]$Python = "$PSScriptRoot\..\..\..\.venv\Scripts\python.exe")
+param([string]$Python = "$PSScriptRoot\..\..\..\.venv\Scripts\python.exe", [switch]$LocalAI)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -16,5 +16,7 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath "$root\LICENSE", "$PSScriptRoot\README.md" -Destination $folder
 & $Python "$PSScriptRoot\notices.py" "$folder\Licenses"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-Compress-Archive -LiteralPath $folder -DestinationPath $archive -CompressionLevel Optimal
+if ($LocalAI) { & "$PSScriptRoot\prepare-local.ps1" -Destination "$folder\LocalAI" }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($folder, $archive, [IO.Compression.CompressionLevel]::Fastest, $true)
 Get-FileHash -LiteralPath $archive -Algorithm SHA256 | Format-List

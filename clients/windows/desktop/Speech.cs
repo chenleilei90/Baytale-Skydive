@@ -21,7 +21,7 @@ namespace Skydive
                 status.Text = "麦克风已关闭，仍可输入文字。";
                 return;
             }
-            if (!session.Active) StartPractice();
+            if (!session.Active && !StartChat()) return;
             CancelReading();
             Listen(r => r.SetInputToDefaultAudioDevice());
         }
@@ -90,7 +90,6 @@ namespace Skydive
         {
             if (id != voiceId || !listening || !session.Active) return;
             speechTurn = session.Interrupt();
-            awaitingModel = false;
             marker.Clear();
             if (dialog != null && dialog.IsVisible) dialog.Close();
             status.Text = "正在听…";

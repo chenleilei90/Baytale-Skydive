@@ -21,7 +21,7 @@ namespace Skydive
             var win = new Window { Width = 450, Height = 220, Title = "Skydive 本地测试窗口",
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true,
                 Content = new StackPanel { Children = { input, save } } };
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(25) };
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
             timer.Tick += delegate { win.Close(); };
             timer.Start();
             win.ContentRendered += delegate

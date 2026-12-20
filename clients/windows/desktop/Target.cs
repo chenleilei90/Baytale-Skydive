@@ -280,7 +280,8 @@ namespace Skydive
         void Ready(CancellationToken token)
         {
             Require(!token.IsCancellationRequested, Stopped);
-            Require(Valid() && ForegroundAllowed(), Changed);
+            Require(Valid(), "分享窗口已移动、关闭或发生变化，请重新选择。");
+            Require(ForegroundAllowed(), "前台应用已切换，已暂停。");
         }
 
         public byte[] Capture() { return Capture(CancellationToken.None); }
@@ -347,7 +348,8 @@ namespace Skydive
             Ready(token);
             var element = choice.Element;
             var h = WindowFromPhysicalPoint(new Drawing.Point((int)point.X, (int)point.Y));
-            Require(IsForeground() && GetAncestor(h, 2) == window.Handle && Pid(h) == window.Pid, Blocked);
+            Require(IsForeground(), "操作窗口没有获得焦点，已取消。");
+            Require(GetAncestor(h, 2) == window.Handle && Pid(h) == window.Pid, "目标位置被其他窗口遮挡，已取消。");
             var hit = AutomationElement.FromPoint(point);
             while (hit != null && hit.Current.ProcessId == window.Pid && !Automation.Compare(hit, element))
             {
@@ -374,7 +376,19 @@ namespace Skydive
                 if (kind == "type") CheckText(value);
                 if (kind == "click") Require(string.IsNullOrEmpty(value) && !string.IsNullOrWhiteSpace(saved.Name), Changed);
                 Ready(token);
-                if (!IsForeground()) Require(SetForegroundWindow(window.Handle) && IsForeground(), Blocked);
+                if (!IsForeground())
+                {
+                    // 跨进程激活可能晚于系统调用返回。等待时不再抢焦点，任何取消都立即生效。
+                    Require(SetForegroundWindow(window.Handle), "无法激活选定窗口，请先将它切到前台。");
+                    for (int wait = 0; wait < 25 && !IsForeground(); wait++)
+                    {
+                        Require(!token.IsCancellationRequested && Valid(), Stopped);
+                        var foreground = GetForegroundWindow();
+                        Require(foreground == IntPtr.Zero || foreground == window.Handle || Pid(foreground) == OwnPid, Blocked);
+                        Thread.Sleep(12);
+                    }
+                    Require(IsForeground(), "窗口未及时获得焦点，操作已取消。");
+                }
 
                 for (int i = 0; i < Math.Abs(pages); i++)
                 {

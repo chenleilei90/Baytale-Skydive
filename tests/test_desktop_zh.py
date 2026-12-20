@@ -75,6 +75,43 @@ def test_local_scroll():
     assert answer["kind"] == "scroll" and answer["value"] == "2"
 
 
+@pytest.mark.parametrize("jpeg", ["", "Zml4dHVyZQ=="])
+def test_builtin_questions_do_not_need_json(monkeypatch, jpeg):
+    async def answer(self, messages, **kwargs):
+        assert len(kwargs["images"]) == int(bool(jpeg))
+        yield "这是新建文档。"
+
+    monkeypatch.setattr(desktop_zh.OpenAICompatibleProvider, "stream", answer)
+    result = asyncio.run(desktop_zh.reply(sample(input="标题是什么？", builtin=True, jpeg=jpeg)))
+    assert result == {"kind": "say", "text": "这是新建文档。"}
+
+
+def test_builtin_plain_chat_cannot_operate(monkeypatch):
+    async def answer(self, messages, **kwargs):
+        yield '{"kind":"click","text":"点击","x":12,"y":12}'
+
+    monkeypatch.setattr(desktop_zh.OpenAICompatibleProvider, "stream", answer)
+    result = asyncio.run(desktop_zh.reply(sample(jpeg="", builtin=True, control=True, input="点击保存")))
+    assert result["kind"] == "say"
+
+
+@pytest.mark.parametrize("control,verb", [(False, "point"), (True, "click")])
+def test_builtin_point_schema(monkeypatch, control, verb):
+    async def answer(self, messages, **kwargs):
+        payload = self.payload(messages, kwargs["images"], 256)
+        assert "response_format" in payload
+        yield '{"x":832,"y":123,"text":"保存"}'
+
+    monkeypatch.setattr(desktop_zh.OpenAICompatibleProvider, "stream", answer)
+    result = asyncio.run(desktop_zh.reply(sample(control=control, builtin=True)))
+    assert result["kind"] == verb and result["x"] == 832
+
+
+def test_builtin_local_only():
+    with pytest.raises(ValueError):
+        asyncio.run(desktop_zh.reply(sample(builtin=True, url="https://example.org/v1")))
+
+
 @pytest.mark.parametrize(
     ("request_text", "correction", "value"),
     [

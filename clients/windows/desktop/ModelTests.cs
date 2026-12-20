@@ -15,7 +15,7 @@ namespace Skydive
             Check(!Model.Allowed("file:///tmp/file"), "禁止文件");
             if (Model.Available)
             {
-                var request = new { url = "http://127.0.0.1:1/v1", model = "dummy", input = "向下滚动两页", control = true };
+                var request = new { url = "http://127.0.0.1:1/v1", model = "dummy", input = "向下滚动两页", control = true, jpeg = "Zml4dHVyZQ==" };
                 var result = Model.Call(request, CancellationToken.None);
                 Check(result.kind == "scroll" && result.value == "2" && result.text == request.input, "桌面与中文服务互通");
                 try { Model.Call(request, new CancellationToken(true)); Check(false, "已取消仍调用"); }

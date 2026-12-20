@@ -26,7 +26,7 @@ namespace Skydive
             Show();
             UpdateLayout();
             Tests.Check(IsLoaded && ActualWidth >= 600 && ActualHeight > 100, "悬浮条启动");
-            Tests.Check(!session.Active && practice == null && scope.Text == "未分享", "无初始采集");
+            Tests.Check(!session.Active && practice == null && scope.Text.Contains("未分享"), "无初始采集");
             Tests.Check(!RememberInstruction, "首次打开不记住指令");
             instructions = "只用中文";
             Tests.Check(SaveInstruction(instructions) && RememberInstruction, "保存指令后保持勾选");
@@ -43,6 +43,14 @@ namespace Skydive
             instructions = "未保存的新指令";
             using (File.OpenRead(memoryFile))
                 Tests.Check(!SaveInstruction(instructions) && !RememberInstruction, "写入失败不把新指令标为已记住");
+            Tests.Check(!session.Active && practice == null, "启动不共享");
+            if (LocalModel.Installed)
+            {
+                StartChat();
+                Tests.Check(session.Active && practice == null && target == null && !session.Control,
+                    "直接提问进入本机对话，不打开练习或采集窗口");
+                Stop();
+            }
             StartPractice();
             Accept("指出保存位置");
             Tests.Check(marker.IsVisible && !practice.Data.Saved, "标注保存");

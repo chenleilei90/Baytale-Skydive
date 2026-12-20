@@ -27,12 +27,55 @@ namespace Skydive
             public string reply { get; set; }
         }
         readonly List<Turn> history = new List<Turn>();
+        readonly LocalModel local = new LocalModel();
+        static bool CanChat { get { return LocalModel.Installed && Model.Available; } }
+        bool builtin;
         Target target;
         string service = "http://127.0.0.1:11434/v1", model = "", secret = "";
         uint observing;
         System.Drawing.Point previousPointer;
-        bool awaitingModel;
         int executingTurn = -1;
+
+        bool StartChat()
+        {
+            if (!CanChat)
+            {
+                status.Text = "未找到本机模型组件。请使用完整本机版，或点「选窗口」配置服务。";
+                return false;
+            }
+            builtin = true;
+            session.Begin(false);
+            UpdateMode();
+            return true;
+        }
+
+        async Task<Suggestion> RequestModel(string input, byte[] jpeg, Target window, CancellationToken token)
+        {
+            if (builtin)
+            {
+                status.Text = local.Ready ? "正在本机思考…" : "正在加载本机模型，首次使用请稍候…";
+                await local.Ensure(token);
+                token.ThrowIfCancellationRequested();
+                status.Text = window == null ? "正在本机回答…" : "正在本机识别窗口…";
+            }
+            var request = new
+            {
+                builtin = builtin, url = builtin ? local.Address : service, model = builtin ? LocalModel.Name : model,
+                key = builtin ? local.Key : secret, instructions = instructions, input = input, history = history.ToArray(),
+                control = window != null && session.Control,
+                width = window == null ? 0 : (int)window.Bounds.Width, height = window == null ? 0 : (int)window.Bounds.Height,
+                jpeg = jpeg == null ? "" : Convert.ToBase64String(jpeg)
+            };
+            return await Task.Run(delegate { return Model.Call(request, token); }, token);
+        }
+
+        void Respond(string input, string answer)
+        {
+            status.Text = answer;
+            history.Add(new Turn { input = input, reply = answer });
+            if (history.Count > 3) history.RemoveAt(0);
+            ReadReply(answer);
+        }
 
         partial void SelectWindow()
         {
@@ -44,26 +87,45 @@ namespace Skydive
             }
             var sheet = new Sheet(this, "选择窗口与服务  ·  Baytale Skydive");
             sheet.Note("只允许下列一个窗口。先把它移到悬浮条下方，并关闭含有密码、验证码或私人信息的页面。");
-            var windows = sheet.Pick(Target.List(), -1);
-            sheet.Note("兼容 Chat Completions 的服务地址和视觉模型名称");
+            var choices = new List<object> { "请选择要分享的窗口" };
+            choices.AddRange(Target.List());
+            if (choices.Count == 1) choices[0] = "未找到可分享窗口，请打开应用并取消最小化后重试";
+            var windows = sheet.Pick(choices.ToArray(), 0);
+            sheet.Note("选择视觉模型");
+            var engines = sheet.Pick(CanChat ? new[] { "本机 · Qwen3-VL 2B（无需密钥）", "自定义模型服务" } :
+                new[] { "自定义模型服务" }, 0);
+            var custom = sheet.Add(new TextBlock { Text = "兼容 Chat Completions 的服务地址" });
             var address = sheet.Field(service);
+            var modelLabel = sheet.Add(new TextBlock { Text = "视觉模型名称" });
             var name = sheet.Field(model);
-            name.ToolTip = "填写已部署的视觉模型名称";
-            sheet.Note("访问密钥可留空。只保留到本轮结束。");
-            var password = sheet.Add(new PasswordBox { Padding = new Thickness(6), MaxLength = 1024 });
+            var secretLabel = sheet.Add(new TextBlock { Text = "访问密钥（可留空，仅本轮有效）" });
+            var password = sheet.Add(new PasswordBox { Padding = new Thickness(6), MaxLength = 1024, ToolTip = "访问密钥可留空，只保留到本轮结束。" });
+            Action display = delegate
+            {
+                var show = CanChat && engines.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
+                custom.Visibility = address.Visibility = name.Visibility = password.Visibility = show;
+                modelLabel.Visibility = secretLabel.Visibility = show;
+            };
+            display();
+            engines.SelectionChanged += delegate { display(); };
             var allow = sheet.Add(new CheckBox { Content = "允许代操作，每次执行前都要我确认" });
-            sheet.Note("仅在你发出指令后生成单窗口预览，确认后才把截图、指令和最近三轮对话发送到所选服务。语音在本机转成文字。第三方服务可能收费。");
+            sheet.Note("每轮操作前预览截图。本机模型离线处理。自定义服务会收到你确认的截图、指令和最近三轮对话，可能收费。");
             if (!Confirm(sheet, "允许获取单窗口预览")) return;
             Target selected = windows.SelectedItem as Target;
             if (selected == null || !selected.Valid()) { status.Text = "窗口未选择或已变化，请重新选择。"; return; }
-            if (!Model.Allowed(address.Text.Trim()) || string.IsNullOrWhiteSpace(name.Text))
+            builtin = CanChat && engines.SelectedIndex == 0;
+            if (!builtin && (!Model.Allowed(address.Text.Trim()) || string.IsNullOrWhiteSpace(name.Text)))
             {
                 status.Text = "需填视觉模型名称。服务请用 HTTPS 或本机地址，地址中不能放密钥。";
                 return;
             }
-            model = name.Text.Trim();
-            service = new Uri(address.Text.Trim()).AbsoluteUri.TrimEnd('/');
-            secret = password.Password; password.Clear();
+            if (!builtin)
+            {
+                model = name.Text.Trim();
+                service = new Uri(address.Text.Trim()).AbsoluteUri.TrimEnd('/');
+                secret = password.Password;
+            }
+            password.Clear();
             target = selected;
             observing = LastInput();
             session.Begin(allow.IsChecked == true);
@@ -75,40 +137,44 @@ namespace Skydive
         partial void UpdateScope()
         {
             if (target != null) scope.Text = target.ToString();
-            scope.ToolTip = target == null ? null : scope.Text + "\n" + model + " · " + service;
+            scope.ToolTip = target == null ? null : scope.Text + "\n" + (builtin ? "本机 · Qwen3-VL 2B" : model + " · " + service);
         }
 
         partial void EndSharing()
         {
+            local.Stop();
+            builtin = false;
             target = null;
             secret = "";
-            awaitingModel = false;
             history.Clear();
         }
 
-        bool TakenOver()
+        bool CheckWindow()
         {
             if (target == null) return false;
-            if (!target.ForegroundAllowed()) return true;
-            if (session.Current(executingTurn)) return LastInput() != observing;
+            if (!target.Valid()) return PauseTarget("分享窗口已发生变化");
+            if (!target.ForegroundAllowed()) return PauseTarget("已切换到其他应用");
+            if (session.Current(executingTurn))
+                return LastInput() == observing || PauseTarget("确认后检测到新的输入");
             var current = System.Windows.Forms.Cursor.Position;
             bool moved = previousPointer != current;
             previousPointer = current;
-            if (!target.IsForeground() && (!awaitingModel || IsMouseOver)) return false;
-            return LastInput() != observing && (awaitingModel || !moved || GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0);
+            if (target.IsForeground() && LastInput() != observing && (!moved || GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0))
+                return PauseTarget("你已接管分享窗口");
+            return true;
         }
 
         partial void WatchTarget()
         {
             if (target == null || dialog != null) return;
-            if (!target.Valid() || TakenOver()) PauseTarget();
-            else if (!awaitingModel || IsMouseOver) observing = LastInput();
+            if (CheckWindow() && !session.Current(executingTurn)) observing = LastInput();
         }
 
-        void PauseTarget()
+        bool PauseTarget(string reason)
         {
             Stop();
-            status.Text = "已暂停并关闭分享。检测到接管、窗口变化或焦点转移，请重新选择窗口。";
+            status.Text = reason + "，已停止分享。请重新选择窗口。";
+            return false;
         }
 
         async Task<T> OnTarget<T>(Func<T> operation, CancellationToken token)
@@ -126,40 +192,38 @@ namespace Skydive
             CancellationToken token = session.Token;
             try
             {
-                if (bound == null || !bound.Valid() || !bound.ForegroundAllowed()) { PauseTarget(); return; }
+                if (bound == null)
+                {
+                    var answer = await RequestModel(input, null, null, token);
+                    if (!session.Current(id)) return;
+                    if (answer.kind == "say") Respond(input, answer.text);
+                    else status.Text = "本机未能生成回答，请点停止后重新提问。";
+                    return;
+                }
+                if (!CheckWindow()) return;
                 status.Text = "正在生成本机预览…";
                 observing = LastInput();
-                awaitingModel = true;
                 byte[] jpeg = await OnTarget(delegate { return bound.Capture(token); }, token);
                 if (!session.Current(id)) return;
-                if (!bound.Valid() || TakenOver()) { PauseTarget(); return; }
-                awaitingModel = false;
+                if (!CheckWindow()) return;
                 var view = new Sheet(this, "确认本次发送");
                 view.Note(bound.ToString());
                 view.Preview(jpeg);
-                view.Note("发送给 " + model + "\n" + service + "\n指令  " + input +
+                view.Note((builtin ? "本机处理 · Qwen3-VL 2B，画面不外发" : "发送给 " + model + "\n" + service) + "\n指令  " + input +
                     "\n附带本轮最近 " + history.Count + " 条对话记录" +
                     (instructions == "" ? "" : "\n自定义指令  " + instructions));
                 foreach (var turn in history) view.Note("你  " + turn.input + "\n助手  " + turn.reply);
-                if (!Confirm(view, "仅发送这张图和上述内容") || !session.Current(id))
+                if (!Confirm(view, builtin ? "允许本机查看这张图" : "仅发送这张图和上述内容") || !session.Current(id))
                 {
                     if (session.Current(id)) status.Text = "已取消，本次画面未发送。";
                     return;
                 }
-                if (!bound.Valid() || !bound.ForegroundAllowed()) { PauseTarget(); return; }
-                var request = new
-                {
-                    url = service, model = model, key = secret, instructions = instructions,
-                    input = input, history = history.ToArray(), control = session.Control,
-                    width = (int)bound.Bounds.Width, height = (int)bound.Bounds.Height, jpeg = Convert.ToBase64String(jpeg)
-                };
-                status.Text = "正在等模型回复，移动鼠标或按键即可接管。";
+                if (!CheckWindow()) return;
+                status.Text = "正在等模型回复，点停止即可中断。";
                 observing = LastInput();
-                awaitingModel = true;
-                var reply = await Task.Run(delegate { return Model.Call(request, token); }, token);
+                var reply = await RequestModel(input, jpeg, bound, token);
                 if (!session.Current(id)) return;
-                if (!bound.Valid() || TakenOver()) { PauseTarget(); return; }
-                awaitingModel = false;
+                if (!CheckWindow()) return;
                 if (reply == null || string.IsNullOrWhiteSpace(reply.text)) throw new InvalidOperationException();
                 status.Text = reply.text;
                 if (reply.kind == "error") return;
@@ -188,29 +252,27 @@ namespace Skydive
                         marker.Clear();
                         executingTurn = id;
                         observing = LastInput();
-                        awaitingModel = true;
                         await Task.Delay(delay, token);
                         if (!session.Current(id)) return;
-                        if (!bound.Valid() || TakenOver()) { PauseTarget(); return; }
+                        if (!CheckWindow()) return;
                         string result = await OnTarget(delegate { return bound.Execute(reply.kind, reply.x, reply.y, reply.value, token, reply.correction); }, token);
                         if (!session.Current(id)) return;
                         status.Text = result;
                     }
                 }
-                history.Add(new Turn { input = input, reply = status.Text });
-                if (history.Count > 3) history.RemoveAt(0);
-                ReadReply(status.Text);
+                Respond(input, status.Text);
             }
             catch (Exception ex)
             {
                 if (!session.Current(id)) return;
+                bool offline = builtin;
                 Stop();
                 status.Text = ex is Target.Refused ? ex.Message :
+                    offline ? "本机模型未能运行，请检查 LocalAI 组件是否完整，关闭占用显存的程序后重试。" :
                     "已停止，请检查窗口状态和模型组件，重新选择窗口后再试。";
             }
             finally
             {
-                if (session.Current(id)) awaitingModel = false;
                 if (executingTurn == id) executingTurn = -1;
             }
         }

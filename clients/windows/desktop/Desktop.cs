@@ -87,7 +87,7 @@ namespace Skydive
             {
                 InstallTray();
                 UpdateMode();
-                status.Text = "点「练习」在本机试用，或选择要分享的窗口。";
+                status.Text = CanChat ? "可以直接提问。点「选窗口」让我看画面。" : "请选窗口配置模型，或点「练习」试用。";
                 LoadInstruction();
                 BindKey(hotkey);
                 poll.Interval = TimeSpan.FromMilliseconds(30);
@@ -164,7 +164,9 @@ namespace Skydive
         void UpdateMode()
         {
             Find<Button>("Mode").Content = session.Control ? "代操作" : "仅指导";
-            scope.Text = practice != null ? "练习模式" : "未分享";
+            scope.Text = practice != null ? "练习模式" : CanChat ? "本机 AI · 未分享" : "未分享";
+            Find<TextBlock>("Hint").Text = practice != null ? "试试「帮我指出保存位置」" :
+                target != null ? "说说你想了解或操作的内容…" : CanChat ? "问我任何问题，或点击「语音」说话…" : "请先选择窗口或打开练习…";
             UpdateScope();
         }
 
@@ -214,7 +216,7 @@ namespace Skydive
         async void Accept(string input)
         {
             if (IsStop(input)) { Stop(); return; }
-            if (!session.Active) StartPractice();
+            if (!session.Active && !StartChat()) { prompt.Text = input; return; }
             int id = session.Interrupt();
             marker.Clear();
             if (practice == null) { Ask(input, id); return; }

@@ -98,7 +98,7 @@ namespace Skydive
                 sheet.Confirm(action);
                 if (target != null) sheet.Deactivated += delegate
                 {
-                    if (sheet.IsVisible && sheet.DialogResult == null) PauseTarget();
+                    if (sheet.IsVisible && sheet.DialogResult == null) PauseTarget("确认窗口已失去焦点");
                 };
                 return sheet.ShowDialog() == true;
             }
