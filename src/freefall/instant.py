@@ -33,7 +33,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from .act.keys import parse_combo
+from .act.keys import MODIFIER_FLAGS, parse_combo
 from .platforms import resolve_platform
 from .commands import MAX_TYPE_CHARS, quote
 from .commands import MAX_OPEN_CHARS as MAX_LINK_CHARS
@@ -251,7 +251,15 @@ def _zh_command(s: str) -> str | None:
         return f"scroll {direction} {n}" if n else f"scroll {direction}"
     if m := re.fullmatch(r"按下?\s*(.+)", s):
         key = m[1].removesuffix("键").strip()
-        return "press " + _ZH_KEYS.get(key, key)
+        chord = re.sub(r"\s*\+\s*", "+", _ZH_KEYS.get(key, key))
+        if not re.fullmatch(r"[A-Za-z0-9]+(?:\+[A-Za-z0-9]+){0,4}", chord):
+            return None
+        keys = parse_combo(chord)
+        if not keys or len(set(keys)) != len(keys) or keys[-1] in MODIFIER_FLAGS:
+            return None
+        if any(k not in MODIFIER_FLAGS for k in keys[:-1]):
+            return None
+        return "press " + chord
     if m := re.fullmatch(r"打开\s*(记事本|计算器|画图|文件资源管理器|Notepad|Calculator|Chrome|Edge|Firefox)", s, re.I):
         return "open " + m[1]
     return _ZH_PHRASES.get(s)

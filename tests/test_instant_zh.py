@@ -127,6 +127,13 @@ def test_literal_type_round_trip(request_text, body):
     assert isinstance(command, Command) and command.args == {"text": body}
 
 
+@pytest.mark.parametrize(
+    "chord", ["Ctrl+A Delete", "Ctrl+C Ctrl+V", "Ctrl++", "Ctrl+.", "Ctrl+Ctrl+T", "Ctrl + ", "A+B", "Ctrl++T"]
+)
+def test_reject_incomplete_or_multiple_chords(chord):
+    assert instant.match("按下 " + chord) is None
+
+
 def test_quoted_type_limit_and_smart_quotes():
     body = "字" * MAX_TYPE_CHARS
     assert instant.match(f"输入“{body}”") == instant.Intent("type", text=body)
